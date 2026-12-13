@@ -163,6 +163,28 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  cap87-ml-dsa-verifier:
+    name: CAP-87 ML-DSA public vector verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust 1.91.0
+        run: rustup toolchain install 1.91.0 --profile minimal --component rustfmt --component clippy
+
+      - name: Check verifier formatting
+        run: cargo +1.91.0 fmt --manifest-path tools/ml-dsa-vectors/Cargo.toml -- --check
+
+      - name: Test the seed-free verifier
+        run: env -u ML_DSA_VECTOR_SEED_HEX cargo +1.91.0 test --manifest-path tools/ml-dsa-vectors/Cargo.toml --bin verify
+
+      - name: Run the verifier against the committed corpus
+        run: env -u ML_DSA_VECTOR_SEED_HEX cargo +1.91.0 run --manifest-path tools/ml-dsa-vectors/Cargo.toml --bin verify -- tests/vectors/cap-0087
+
+      - name: Clippy verifier and generator targets
+        run: cargo +1.91.0 clippy --manifest-path tools/ml-dsa-vectors/Cargo.toml --all-targets -- -D warnings
+
   markdown-links:
     runs-on: ubuntu-latest
     # Bounded so a stuck step cannot hold a runner for the 360-minute default: lychee fetches external links; a stuck connection must not hold the runner.
