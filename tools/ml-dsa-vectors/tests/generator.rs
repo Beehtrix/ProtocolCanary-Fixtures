@@ -151,7 +151,7 @@ fn fixed_seed_generates_identical_complete_corpora_and_verifies_without_seed() {
         assert_eq!(vectors.len(), 8);
         let valid = vectors
             .iter()
-            .filter(|vector| vector["expectedValid"] == true)
+            .filter(|vector| vector["expectedValid"].as_bool() == Some(true))
             .count();
         assert_eq!(valid, 3);
         assert_eq!(vectors.len() - valid, 5);
