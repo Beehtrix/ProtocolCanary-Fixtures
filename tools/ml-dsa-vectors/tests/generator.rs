@@ -180,7 +180,9 @@ fn fixed_seed_generates_identical_complete_corpora_and_verifies_without_seed() {
     );
     let verifier_stdout = String::from_utf8_lossy(&verifier.stdout);
     assert!(verifier_stdout.contains("independently verified 24"));
-    assert_no_seed_material(&verifier);
+    assert!(!verifier_stdout.contains(TEST_SEED));
+    assert!(!String::from_utf8_lossy(&verifier.stderr).contains(TEST_SEED));
+    assert!(!verifier_stdout.contains("ML_DSA_VECTOR_SEED_HEX"));
 }
 
 #[test]
