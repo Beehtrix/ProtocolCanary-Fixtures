@@ -54,7 +54,7 @@ fn run_generator(seed: Option<&str>, output_dir: &Path) -> Output {
 fn assert_no_seed_material(output: &Output) {
     let stdout = String::from_utf8_lossy(&output.stdout).to_lowercase();
     let stderr = String::from_utf8_lossy(&output.stderr).to_lowercase();
-    for forbidden in ["seed", "secret", "private", "expanded"] {
+    for forbidden in ["seed", "secret", "private", "signing", "expanded"] {
         assert!(
             !stdout.contains(forbidden),
             "stdout unexpectedly contains {forbidden:?}: {stdout}"
@@ -132,7 +132,7 @@ fn fixed_seed_generates_identical_complete_corpora_and_verifies_without_seed() {
         let text = String::from_utf8(first_bytes).expect("corpus is UTF-8");
         assert!(!text.contains(TEST_SEED), "{filename} contains the test seed");
         let lowered = text.to_lowercase();
-        for forbidden in ["seed", "secret", "private", "expanded"] {
+        for forbidden in ["seed", "secret", "private", "signing", "expanded"] {
             assert!(
                 !lowered.contains(forbidden),
                 "{filename} contains forbidden field/text {forbidden:?}"
