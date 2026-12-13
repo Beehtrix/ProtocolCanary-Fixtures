@@ -95,13 +95,19 @@ fn rejects_missing_malformed_short_and_long_seeds_without_output() {
         let output = run_generator(seed, &output_dir);
 
         assert!(!output.status.success(), "{label} seed must fail");
-        assert!(output.stdout.is_empty(), "{label} seed must not write output");
+        assert!(
+            output.stdout.is_empty(),
+            "{label} seed must not write output"
+        );
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             stderr.contains(expected_error),
             "{label}: expected {expected_error:?}, got {stderr:?}"
         );
-        assert!(!output_dir.exists(), "{label} seed created output directory");
+        assert!(
+            !output_dir.exists(),
+            "{label} seed created output directory"
+        );
     }
 }
 
@@ -113,8 +119,16 @@ fn fixed_seed_generates_identical_complete_corpora_and_verifies_without_seed() {
 
     let first = run_generator(Some(TEST_SEED), &first_dir);
     let second = run_generator(Some(TEST_SEED), &second_dir);
-    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
-    assert!(second.status.success(), "{}", String::from_utf8_lossy(&second.stderr));
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
     assert_no_seed_material(&first);
     assert_no_seed_material(&second);
 
@@ -127,10 +141,16 @@ fn fixed_seed_generates_identical_complete_corpora_and_verifies_without_seed() {
     for (filename, algorithm, public_key_bytes, signature_bytes) in expected {
         let first_bytes = fs::read(first_dir.join(filename)).expect("read first corpus");
         let second_bytes = fs::read(second_dir.join(filename)).expect("read second corpus");
-        assert_eq!(first_bytes, second_bytes, "{filename} must be byte-identical");
+        assert_eq!(
+            first_bytes, second_bytes,
+            "{filename} must be byte-identical"
+        );
 
         let text = String::from_utf8(first_bytes).expect("corpus is UTF-8");
-        assert!(!text.contains(TEST_SEED), "{filename} contains the test seed");
+        assert!(
+            !text.contains(TEST_SEED),
+            "{filename} contains the test seed"
+        );
         let lowered = text.to_lowercase();
         for forbidden in ["seed", "secret", "private", "signing", "expanded"] {
             assert!(
@@ -193,11 +213,17 @@ fn parameter_set_write_failure_returns_nonzero_and_reports_partial_output() {
         .expect("create obstruction for second parameter set");
 
     let output = run_generator(Some(TEST_SEED), &output_dir);
-    assert!(!output.status.success(), "write failure must return nonzero");
+    assert!(
+        !output.status.success(),
+        "write failure must return nonzero"
+    );
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stdout.contains("wrote"), "expected first corpus write: {stdout}");
+    assert!(
+        stdout.contains("wrote"),
+        "expected first corpus write: {stdout}"
+    );
     assert!(
         stderr.contains("cannot write"),
         "expected explicit write error: {stderr}"
