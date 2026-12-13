@@ -1,0 +1,1 @@
+Adds isolated CAP-87 generator tests for seed input validation, deterministic output across all three ML-DSA parameter sets, seed hygiene, independent verification of generated corpora, and explicit nonzero reporting when a parameter-set write fails. All generated data uses a disposable test seed and temporary directories.
