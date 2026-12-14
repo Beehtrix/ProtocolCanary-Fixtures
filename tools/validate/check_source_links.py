@@ -25,6 +25,7 @@ import errno
 import http.client
 import ipaddress
 import json
+import math
 import os
 import re
 import socket
@@ -765,6 +766,44 @@ def generate_markdown_table(rows: list[tuple[str, str, CheckResult]]) -> str:
     return "\n".join(lines)
 
 
+def _positive_timeout(value: str) -> float:
+    """``--timeout`` in seconds: a finite number above zero.
+
+    Values like ``0``, ``-1``, ``nan`` and ``inf`` reached the checker and
+    made every URL fail on its own instead of stopping at the parser.
+    """
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"invalid timeout: {value!r} is not a number of seconds"
+        ) from None
+    if not math.isfinite(seconds):
+        raise argparse.ArgumentTypeError(
+            f"invalid timeout: {value!r} must be a finite number of seconds"
+        )
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError(
+            f"invalid timeout: {value!r} must be greater than 0"
+        )
+    return seconds
+
+
+def _redirect_count(value: str) -> int:
+    """``--max-redirects``: a whole number, 0 or more."""
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"invalid redirect count: {value!r} is not a whole number"
+        ) from None
+    if count < 0:
+        raise argparse.ArgumentTypeError(
+            f"invalid redirect count: {value!r} must be 0 or more"
+        )
+    return count
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Check links in fixture source_reference fields and header comments on a schedule."
@@ -776,13 +815,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--timeout",
-        type=float,
+        type=_positive_timeout,
         default=DEFAULT_TIMEOUT,
         help=f"Request timeout in seconds (default: {DEFAULT_TIMEOUT}s)",
     )
     parser.add_argument(
         "--max-redirects",
-        type=int,
+        type=_redirect_count,
         default=DEFAULT_MAX_REDIRECTS,
         help=f"Maximum number of redirects to follow (default: {DEFAULT_MAX_REDIRECTS})",
     )

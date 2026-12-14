@@ -1,0 +1,1 @@
+- Reject `--timeout` values that are not finite and greater than 0, and `--max-redirects` below 0, at CLI parsing (exit 2) instead of failing per URL.

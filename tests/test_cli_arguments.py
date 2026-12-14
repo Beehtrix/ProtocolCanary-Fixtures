@@ -108,6 +108,33 @@ class CheckSourceLinksArgumentTests(unittest.TestCase):
         self.assertIn("usage:", result.stderr)
         self.assertEqual(result.stdout, "")
 
+    def test_bad_timeout_exits_2_at_the_parser(self) -> None:
+        for value in ("0", "-1", "-0.5", "nan", "inf", "soon"):
+            with self.subTest(timeout=value):
+                result = self.run_cli("--timeout", value)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("usage:", result.stderr)
+                self.assertIn("invalid timeout", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_bad_max_redirects_exits_2_at_the_parser(self) -> None:
+        for value in ("-1", "-5", "2.5", "many"):
+            with self.subTest(max_redirects=value):
+                result = self.run_cli("--max-redirects", value)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("usage:", result.stderr)
+                self.assertIn("invalid redirect count", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_valid_bounds_are_accepted(self) -> None:
+        # The parser accepts these; the run then finds no fixtures here, so
+        # only the exit status of the parse step matters.
+        for args in (("--timeout", "0.5"), ("--max-redirects", "0"), ("--timeout", "30", "--max-redirects", "2")):
+            with self.subTest(args=args):
+                result = self.run_cli(*args, "protocol-27")
+                self.assertNotIn("invalid timeout", result.stderr)
+                self.assertNotIn("invalid redirect count", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
