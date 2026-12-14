@@ -12,6 +12,7 @@ environment variable that could weaken the policy used in CI.
 """
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import socket
@@ -28,6 +29,9 @@ from tools.validate.check_source_links import (
     DEFAULT_MAX_REDIRECTS,
     AddressPolicy,
     CheckResult,
+    _positive_timeout,
+    _redirect_count,
+    build_parser,
     check_link,
     clean_comment_url,
     extract_links_from_file,
@@ -1048,3 +1052,47 @@ class MarkdownTableEscapingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArgumentBoundsTests(unittest.TestCase):
+    """The parser types that answer #794, called directly.
+
+    The subprocess tests in tests/test_cli_arguments.py pin the exit code a
+    shell sees; these cover the branches inside each type.
+    """
+
+    def test_positive_timeout_accepts_finite_positive_numbers(self) -> None:
+        for value in ("0.5", "1", "30", "1e-3"):
+            with self.subTest(value=value):
+                self.assertEqual(_positive_timeout(value), float(value))
+
+    def test_positive_timeout_rejects_zero_negative_and_non_finite(self) -> None:
+        for value in ("0", "-1", "-0.5", "nan", "inf", "-inf"):
+            with self.subTest(value=value):
+                with self.assertRaises(argparse.ArgumentTypeError) as raised:
+                    _positive_timeout(value)
+                self.assertIn("invalid timeout", str(raised.exception))
+
+    def test_positive_timeout_rejects_a_non_number(self) -> None:
+        with self.assertRaises(argparse.ArgumentTypeError) as raised:
+            _positive_timeout("soon")
+        self.assertIn("not a number of seconds", str(raised.exception))
+
+    def test_redirect_count_accepts_whole_numbers_from_zero(self) -> None:
+        for value, want in (("0", 0), ("1", 1), ("5", 5)):
+            with self.subTest(value=value):
+                self.assertEqual(_redirect_count(value), want)
+
+    def test_redirect_count_rejects_negative_and_non_integers(self) -> None:
+        for value in ("-1", "-5", "2.5", "many"):
+            with self.subTest(value=value):
+                with self.assertRaises(argparse.ArgumentTypeError) as raised:
+                    _redirect_count(value)
+                self.assertIn("invalid redirect count", str(raised.exception))
+
+    def test_the_parser_uses_both_types(self) -> None:
+        args = build_parser().parse_args(["--timeout", "2.5", "--max-redirects", "0"])
+        self.assertEqual(args.timeout, 2.5)
+        self.assertEqual(args.max_redirects, 0)
+        with self.assertRaises(SystemExit):
+            build_parser().parse_args(["--timeout", "0"])
