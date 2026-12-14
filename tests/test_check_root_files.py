@@ -176,6 +176,25 @@ class TestCheckRootFiles(unittest.TestCase):
             self.assertIn("Makefile", entries)
             self.assertNotIn(".git", entries)
 
+    def test_git_listing_disables_path_quoting(self) -> None:
+        """git returns raw non-ASCII names, not C-quoted ones (#790)."""
+        completed = subprocess.CompletedProcess(
+            args=["git", "ls-files"],
+            returncode=0,
+            stdout="caf\u00e9.md\nREADME.md\n",
+        )
+        with patch("subprocess.run", return_value=completed) as run:
+            entries = get_root_entries(Path(tempfile.mkdtemp()))
+
+        args = run.call_args.args[0]
+        self.assertEqual(args[:2], ["git", "-c"])
+        self.assertIn("core.quotePath=false", args)
+        self.assertEqual(
+            args[3:], ["ls-files", "--cached", "--others", "--exclude-standard"]
+        )
+        self.assertIn("caf\u00e9.md", entries)
+        self.assertIn("README.md", entries)
+
     def test_main_clean_repo_succeeds(self) -> None:
         """main exits 0 on the current clean repository."""
         stdout_buf = io.StringIO()

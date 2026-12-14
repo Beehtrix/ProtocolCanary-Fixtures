@@ -109,7 +109,8 @@ def get_root_entries(repo_root: Path | None = None) -> list[str]:
     # Attempt git ls-files if inside a git repository
     try:
         proc = subprocess.run(
-            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+            # core.quotePath=false keeps non-ASCII names raw instead of C-quoted
+            ["git", "-c", "core.quotePath=false", "ls-files", "--cached", "--others", "--exclude-standard"],
             cwd=repo_root,
             capture_output=True,
             text=True,

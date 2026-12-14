@@ -1,0 +1,1 @@
+- Run `git ls-files` in the root-file checker with `-c core.quotePath=false`, so a non-ASCII root path no longer arrives C-quoted and gets misread.
