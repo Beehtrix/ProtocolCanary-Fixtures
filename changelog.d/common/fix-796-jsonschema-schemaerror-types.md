@@ -1,0 +1,1 @@
+- Raise `SchemaError` with the schema path for malformed JSON Schema keyword types (such as a string `minLength` or a boolean `minimum`) instead of leaking Python `TypeError`/`AttributeError`, and cover them with focused regression tests (#796).

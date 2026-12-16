@@ -178,6 +178,113 @@ def _where(path: str) -> str:
     return path or "$"
 
 
+def _is_non_negative_integer(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_schema(value: Any) -> bool:
+    return isinstance(value, (dict, bool))
+
+
+def _require_keyword_type(
+    schema: dict, keyword: str, expected: str, predicate, schema_path: str
+) -> None:
+    if keyword in schema and not predicate(schema[keyword]):
+        raise SchemaError(
+            f"{_where(schema_path)}: {keyword} must be {expected}, got {schema[keyword]!r}"
+        )
+
+
+def _validate_schema_keywords(schema: dict, schema_path: str) -> None:
+    """Check the types of known keywords before applying them to a value.
+
+    A malformed keyword (for example a string ``minLength`` or a boolean
+    ``minimum``) would otherwise raise a raw Python ``TypeError`` while the
+    keyword is applied, or silently behave as if it were a valid constraint.
+    Raise :class:`SchemaError` with the schema path instead.
+    """
+    if "type" in schema:
+        names = schema["type"]
+        if isinstance(names, str):
+            names = [names]
+        elif not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+            raise SchemaError(
+                f"{_where(schema_path)}: type must be a JSON type name or a non-empty list "
+                f"of them, got {schema['type']!r}"
+            )
+        for name in names:
+            if name not in _JSON_TYPES:
+                raise SchemaError(f"{_where(schema_path)}: unknown JSON type {name!r} in schema")
+
+    if "enum" in schema and not isinstance(schema["enum"], list):
+        raise SchemaError(
+            f"{_where(schema_path)}: enum must be a list, got {schema['enum']!r}"
+        )
+    if "required" in schema:
+        required = schema["required"]
+        if not isinstance(required, list) or any(not isinstance(name, str) for name in required):
+            raise SchemaError(
+                f"{_where(schema_path)}: required must be a list of strings, got {required!r}"
+            )
+
+    for keyword, path_suffix in (
+        ("properties", "properties"),
+        ("patternProperties", "patternProperties"),
+    ):
+        if keyword not in schema:
+            continue
+        mapping = schema[keyword]
+        if not isinstance(mapping, dict):
+            raise SchemaError(
+                f"{_where(schema_path)}: {keyword} must be an object, got {mapping!r}"
+            )
+        for name, subschema in mapping.items():
+            child_path = f"{schema_path}.{path_suffix}.{name}"
+            if not isinstance(name, str) or not _is_schema(subschema):
+                raise SchemaError(
+                    f"{_where(child_path)}: {keyword} entries must map names to schemas, "
+                    f"got {name!r}: {subschema!r}"
+                )
+            if isinstance(subschema, dict):
+                _validate_schema_keywords(subschema, child_path)
+
+    if "additionalProperties" in schema:
+        extra = schema["additionalProperties"]
+        if not _is_schema(extra):
+            raise SchemaError(
+                f"{_where(schema_path)}: additionalProperties must be a schema (object or "
+                f"boolean), got {extra!r}"
+            )
+        if isinstance(extra, dict):
+            _validate_schema_keywords(extra, f"{schema_path}.additionalProperties")
+
+    if "items" in schema:
+        items = schema["items"]
+        if not _is_schema(items):
+            raise SchemaError(
+                f"{_where(schema_path)}: items must be a schema (object or boolean), "
+                f"got {items!r}"
+            )
+        if isinstance(items, dict):
+            _validate_schema_keywords(items, f"{schema_path}.items")
+
+    for keyword in ("minItems", "maxItems", "minLength", "maxLength", "minProperties"):
+        _require_keyword_type(
+            schema, keyword, "a non-negative integer", _is_non_negative_integer, schema_path
+        )
+    _require_keyword_type(schema, "uniqueItems", "a boolean", lambda v: isinstance(v, bool), schema_path)
+    for keyword in ("minimum", "maximum"):
+        _require_keyword_type(schema, keyword, "a number", _is_number, schema_path)
+    _require_keyword_type(
+        schema, "pattern", "a string", lambda v: isinstance(v, str), schema_path
+    )
+    _require_keyword_type(schema, "$ref", "a string", lambda v: isinstance(v, str), schema_path)
+
+
 def _check(
     value: Any, schema: Any, root: dict, path: str, errors: list[str], schema_path: str = "$"
 ) -> None:
@@ -197,6 +304,8 @@ def _check(
             f"unsupported schema keyword(s) {sorted(unknown)} at {_where(schema_path)}; "
             "implement them in tools/validate/jsonschema_lite.py before using them"
         )
+
+    _validate_schema_keywords(schema, schema_path)
 
     if "pattern" in schema:
         _compile_pattern(schema["pattern"], path)

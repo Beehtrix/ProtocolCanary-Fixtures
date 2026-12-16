@@ -291,6 +291,52 @@ class KeywordTests(unittest.TestCase):
         errors = self.errors(object(), {"type": "string"})
         self.assertEqual(errors, ["$: expected string, got object"])
 
+    def test_malformed_schema_keyword_types_raise_schema_errors_with_paths(self) -> None:
+        cases = [
+            ("minLength string", "abc", {"type": "string", "minLength": "2"}, "minLength"),
+            ("minimum boolean", 0, {"type": "number", "minimum": True}, "minimum"),
+            ("maximum boolean", 0, {"type": "number", "maximum": False}, "maximum"),
+            ("pattern integer", "abc", {"type": "string", "pattern": 1}, "pattern"),
+            ("required string", {}, {"type": "object", "required": "a"}, "required"),
+            ("properties list", {"a": 1}, {"type": "object", "properties": []}, "properties"),
+            (
+                "patternProperties list",
+                {"a": 1},
+                {"type": "object", "patternProperties": []},
+                "patternProperties",
+            ),
+            ("enum integer", 1, {"enum": 5}, "enum"),
+            ("uniqueItems string", [1, 1], {"type": "array", "uniqueItems": "yes"}, "uniqueItems"),
+            ("$ref integer", 1, {"$ref": 5}, "$ref"),
+            ("minProperties string", {}, {"type": "object", "minProperties": "1"}, "minProperties"),
+            ("maxItems string", [1, 2], {"type": "array", "maxItems": "1"}, "maxItems"),
+            ("items integer", [1], {"type": "array", "items": 5}, "items"),
+            (
+                "additionalProperties integer",
+                {"a": 1},
+                {"type": "object", "additionalProperties": 5},
+                "additionalProperties",
+            ),
+            ("negative minLength", "a", {"type": "string", "minLength": -1}, "minLength"),
+            ("type non-string item", 1, {"type": ["string", 1]}, "type"),
+            ("type empty list", 1, {"type": []}, "type"),
+        ]
+        for name, document, schema, keyword in cases:
+            with self.subTest(case=name):
+                with self.assertRaises(lite.SchemaError) as caught:
+                    lite.validate(document, schema)
+                message = str(caught.exception)
+                self.assertIn(keyword, message)
+                self.assertIn("$", message)
+
+    def test_malformed_nested_schema_keyword_reports_the_schema_path(self) -> None:
+        schema = {"type": "object", "properties": {"id": {"type": "string", "minLength": "1"}}}
+        with self.assertRaises(lite.SchemaError) as caught:
+            lite.validate({"id": "x"}, schema)
+        message = str(caught.exception)
+        self.assertIn("$.properties.id", message)
+        self.assertIn("minLength", message)
+
     def test_true_additional_properties_are_accepted(self) -> None:
         schema = {"type": "object", "additionalProperties": True}
         self.assertEqual(self.errors({"extra": {"anything": 1}}, schema), [])
