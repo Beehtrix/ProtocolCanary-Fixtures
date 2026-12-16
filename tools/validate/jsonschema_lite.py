@@ -179,7 +179,11 @@ def _where(path: str) -> str:
 
 
 def _is_non_negative_integer(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return value >= 0
+    return isinstance(value, float) and value >= 0 and value.is_integer()
 
 
 def _is_number(value: Any) -> bool:
@@ -243,14 +247,12 @@ def _validate_schema_keywords(schema: dict, schema_path: str) -> None:
                 f"{_where(schema_path)}: {keyword} must be an object, got {mapping!r}"
             )
         for name, subschema in mapping.items():
-            child_path = f"{schema_path}.{path_suffix}.{name}"
             if not isinstance(name, str) or not _is_schema(subschema):
+                child_path = f"{schema_path}.{path_suffix}.{name}"
                 raise SchemaError(
                     f"{_where(child_path)}: {keyword} entries must map names to schemas, "
                     f"got {name!r}: {subschema!r}"
                 )
-            if isinstance(subschema, dict):
-                _validate_schema_keywords(subschema, child_path)
 
     if "additionalProperties" in schema:
         extra = schema["additionalProperties"]
@@ -259,8 +261,6 @@ def _validate_schema_keywords(schema: dict, schema_path: str) -> None:
                 f"{_where(schema_path)}: additionalProperties must be a schema (object or "
                 f"boolean), got {extra!r}"
             )
-        if isinstance(extra, dict):
-            _validate_schema_keywords(extra, f"{schema_path}.additionalProperties")
 
     if "items" in schema:
         items = schema["items"]
@@ -269,8 +269,6 @@ def _validate_schema_keywords(schema: dict, schema_path: str) -> None:
                 f"{_where(schema_path)}: items must be a schema (object or boolean), "
                 f"got {items!r}"
             )
-        if isinstance(items, dict):
-            _validate_schema_keywords(items, f"{schema_path}.items")
 
     for keyword in ("minItems", "maxItems", "minLength", "maxLength", "minProperties"):
         _require_keyword_type(
@@ -285,6 +283,69 @@ def _validate_schema_keywords(schema: dict, schema_path: str) -> None:
     _require_keyword_type(schema, "$ref", "a string", lambda v: isinstance(v, str), schema_path)
 
 
+def _validate_schema_node(schema: Any, root: dict, schema_path: str, seen: set[int]) -> None:
+    """Validate a schema subtree once, before applying it to a document.
+
+    Unknown keywords and malformed keyword types are schema errors, not
+    document errors. Walking each schema node once here avoids repeating the
+    schema-only walk for every array item or repeated object value.
+    """
+    if schema is True or schema is False:
+        return
+    if not isinstance(schema, dict):
+        raise SchemaError(
+            f"a schema must be an object or a boolean at {_where(schema_path)}, got {schema!r}"
+        )
+    if id(schema) in seen:
+        return
+    seen.add(id(schema))
+
+    unknown = set(schema) - SUPPORTED_KEYWORDS - ANNOTATION_KEYWORDS
+    if unknown:
+        raise SchemaError(
+            f"unsupported schema keyword(s) {sorted(unknown)} at {_where(schema_path)}; "
+            "implement them in tools/validate/jsonschema_lite.py before using them"
+        )
+    _validate_schema_keywords(schema, schema_path)
+
+    for keyword, path_suffix in (
+        ("properties", "properties"),
+        ("patternProperties", "patternProperties"),
+    ):
+        mapping = schema.get(keyword)
+        if not isinstance(mapping, dict):
+            continue
+        for name, subschema in mapping.items():
+            if isinstance(subschema, dict):
+                _validate_schema_node(
+                    subschema, root, f"{schema_path}.{path_suffix}.{name}", seen
+                )
+    if isinstance(schema.get("additionalProperties"), dict):
+        _validate_schema_node(
+            schema["additionalProperties"],
+            root,
+            f"{schema_path}.additionalProperties",
+            seen,
+        )
+    if isinstance(schema.get("items"), dict):
+        _validate_schema_node(schema["items"], root, f"{schema_path}.items", seen)
+    if "allOf" in schema:
+        subschemas = schema["allOf"]
+        all_of_path = f"{schema_path}.allOf"
+        if not isinstance(subschemas, list) or not subschemas:
+            raise SchemaError(f"allOf must be a non-empty list at {_where(all_of_path)}")
+        for index, subschema in enumerate(subschemas):
+            sub_path = f"{all_of_path}[{index}]"
+            if not isinstance(subschema, (dict, bool)):
+                raise SchemaError(
+                    f"allOf entries must be schemas (objects or booleans) at "
+                    f"{_where(sub_path)}, got {subschema!r}"
+                )
+            _validate_schema_node(subschema, root, sub_path, seen)
+    if "$ref" in schema:
+        _validate_schema_node(_resolve(schema["$ref"], root), root, schema_path, seen)
+
+
 def _check(
     value: Any, schema: Any, root: dict, path: str, errors: list[str], schema_path: str = "$"
 ) -> None:
@@ -297,15 +358,6 @@ def _check(
         raise SchemaError(
             f"a schema must be an object or a boolean at {_where(schema_path)}, got {schema!r}"
         )
-
-    unknown = set(schema) - SUPPORTED_KEYWORDS - ANNOTATION_KEYWORDS
-    if unknown:
-        raise SchemaError(
-            f"unsupported schema keyword(s) {sorted(unknown)} at {_where(schema_path)}; "
-            "implement them in tools/validate/jsonschema_lite.py before using them"
-        )
-
-    _validate_schema_keywords(schema, schema_path)
 
     if "pattern" in schema:
         _compile_pattern(schema["pattern"], path)
@@ -422,5 +474,6 @@ def _check(
 def validate(document: Any, schema: dict) -> list[str]:
     """Return one message per violation; an empty list means ``document`` conforms."""
     errors: list[str] = []
+    _validate_schema_node(schema, schema, "$", set())
     _check(document, schema, schema, "", errors)
     return errors

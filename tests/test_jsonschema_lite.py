@@ -12,6 +12,7 @@ import importlib.util
 import json
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -340,6 +341,42 @@ class KeywordTests(unittest.TestCase):
     def test_true_additional_properties_are_accepted(self) -> None:
         schema = {"type": "object", "additionalProperties": True}
         self.assertEqual(self.errors({"extra": {"anything": 1}}, schema), [])
+    def test_integer_valued_count_constraints_accept_whole_numbers(self) -> None:
+        cases = [
+            ("minLength", "ab", {"type": "string", "minLength": 2.0}),
+            ("maxLength", "ab", {"type": "string", "maxLength": 2.0}),
+            ("minItems", [1, 2], {"type": "array", "minItems": 2.0}),
+            ("maxItems", [1, 2], {"type": "array", "maxItems": 2.0}),
+            ("minProperties", {"a": 1, "b": 2}, {"type": "object", "minProperties": 2.0}),
+        ]
+        for name, document, schema in cases:
+            with self.subTest(case=name):
+                self.assertEqual(self.errors(document, schema), [])
+
+        for value in (1.5, True, False, -1.0):
+            with self.subTest(bad=value):
+                with self.assertRaisesRegex(lite.SchemaError, "minLength"):
+                    lite.validate("abc", {"type": "string", "minLength": value})
+
+    def test_schema_keywords_are_checked_once_per_schema_node(self) -> None:
+        schema = {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"a": {"type": "string"}, "b": {"type": "string"}},
+            },
+        }
+        original = lite._validate_schema_keywords
+        calls: list[str] = []
+
+        def counting(schema_node, schema_path):
+            calls.append(schema_path)
+            return original(schema_node, schema_path)
+
+        with mock.patch.object(lite, "_validate_schema_keywords", counting):
+            self.assertEqual(self.errors([{}, {}, {}, {}], schema), [])
+        self.assertEqual(len(calls), 4, calls)
+
 
 
 class RegistrySchemaTests(unittest.TestCase):
