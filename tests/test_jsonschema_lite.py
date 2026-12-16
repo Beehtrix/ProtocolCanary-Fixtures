@@ -12,8 +12,8 @@ import importlib.util
 import json
 import sys
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
